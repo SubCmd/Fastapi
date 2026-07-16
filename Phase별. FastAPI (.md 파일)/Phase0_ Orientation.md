@@ -87,6 +87,7 @@ echo "fastapi" > requirements.txt
 - 전역 설치는 프로젝트 A(FastAPI 0.100)와 프로젝트 B(FastAPI 0.115)가 **충돌**함.
 - 버전을 안 박으면 협업자·서버마다 **다른 버전이 깔려** 재현이 안 됩니다("잠금 파일" 부재).
 
+
 ### ✅ 좋은 예시: uv + pyproject.toml + 잠금 파일
  
 ```bash
@@ -112,4 +113,78 @@ uv add --dev ruff pytest
  
 ---
 
+## 4. 첫 FastAPI 앱 - 실행 가능한 코드
 
+`app/main.py`를 만듬
+
+```python
+# app/main.py
+from fastapi import FastAPI
+
+# FastAPI 인스턴스 = 우리 API 애플리케이션 그 자체
+# title/version은 자동 생성되는 /docs 문서에 그대로 표시됨
+app = FastAPI(
+    title="Metric Copilot API",
+    version="0.1.0",
+    description="자연어를 BigQuery SQL로 변환하는 분석 에이전트 API",
+)
+
+
+# @app.get("/") = "GET 방식으로 '/' 경로에 요청이 오면 아래 함수를 실행하라"
+# (GET/POST가 무엇인지는 Phase 1에서 자세히 다룹니다)
+@app.get("/")
+def read_root() -> dict[str, str]:
+    # 반환한 dict는 FastAPI가 자동으로 JSON으로 변환해 응답함
+    return {"service": "metric-copilot", "status": "ok"}
+
+
+# 헬스체크 엔드포인트: 배포 후 "서버 살아있나?" 확인용 (P11에서 활용)
+@app.get("/health")
+def health_check() -> dict[str, str]:
+    return {"status": "healthy"}
+```
+
+```bash
+# 개발 모드: 코드 변경 시 자동 재시작 + uvicorn 자동 실행
+uv run fastapi dev app/main.py
+
+# 실행되면 브라우저에서:
+#   http://127.0.0.1:8000        → {"service": "metric-copilot", "status": "ok"}
+#   http://127.0.0.1:8000/docs   → 자동 생성된 인터랙티브 API 문서 (Swagger UI)
+```
+
+> `fastapi dev` vs `fastapi run`
+> - `fastapi dev`: 개발용. 코드 수정 시 자동 재시작(`--reload`), 상세 로그.
+> - `fastapi run`: 배포용. 재시작 없음, 성능 최적화. (P11에서 다룸)
+
+---
+ 
+## 5. ruff 세팅 — 린터 & 포매터
+ 
+`pyproject.toml`에 아래를 추가하기
+ 
+```toml
+# pyproject.toml
+[tool.ruff]
+line-length = 88          # 한 줄 최대 길이 (black 기본값과 동일)
+target-version = "py312"  # 타겟 파이썬 버전
+ 
+[tool.ruff.lint]
+# E,F: 기본 오류  I: import 정렬  UP: 최신 문법 권장  B: 흔한 버그 패턴
+select = ["E", "F", "I", "UP", "B"]
+```
+ 
+사용:
+ 
+```bash
+uv run ruff check .          # 문제 검사
+uv run ruff check . --fix    # 자동 수정 가능한 것 수정
+uv run ruff format .         # 코드 포매팅(정렬)
+```
+ 
+> **용어 풀이 — 린터(linter) vs 포매터(formatter)**
+> - **린터**: "이 코드에 버그·안티패턴이 있나?"를 잡아줌 (예: 안 쓰는 import).
+> - **포매터**: "코드 모양(들여쓰기·따옴표·줄바꿈)"을 일관되게 정렬.
+> `ruff` 하나가 둘 다 합니다. 예전엔 `flake8`(린터) + `black`(포매터) + `isort`(import 정렬)를 따로 썼는데, 지금은 `ruff` 하나로 통합하는 추세임.
+ 
+---
